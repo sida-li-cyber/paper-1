@@ -1,0 +1,28 @@
+{
+  "dataset": "Starlink-on-the-Road (TMA 2024)",
+  "location": "Osnabr\u00fcck DE (52.28N, 8.05E)",
+  "period": "2024-01-11 to 2024-03-07",
+  "rain_mmh": 0.0,
+  "elev_mask_deg": 25.0,
+  "constellation": "1584 sats Walker-delta 550km/53deg",
+  "latency": {
+    "n": 1190,
+    "measured_median_ms": 57.624,
+    "sim_median_ms": 53.74649259217008,
+    "diff_median_ms": 3.8348367882817413,
+    "diff_p90_ms": 15.12026672330174,
+    "ratio_median": 1.0713934009018526,
+    "ratio_p90": 1.280890611989099
+  },
+  "throughput": {
+    "n": 15237,
+    "measured_median_mbps": 290.95,
+    "sim_median_mbps": 280.0,
+    "rel_error_median": -0.03763533253136274,
+    "rel_error_p10": -0.27391917683179823,
+    "rel_error_p90": 0.965615764238429,
+    "abs_rel_error_median": 0.1978763363807877,
+    "abs_rel_error_p90": 0.965615764238429,
+    "within_20pct_frac": 0.5052831922294415
+  }
+}

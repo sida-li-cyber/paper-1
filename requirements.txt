@@ -1,0 +1,23 @@
+# dayilixiang-v4 core dependencies
+# Python >= 3.10 required (tested on 3.14)
+
+# --- Simulation core ---
+numpy>=1.24
+sgp4>=2.22
+PyYAML>=6.0
+
+# --- Backend (FastAPI + WebSocket) ---
+fastapi>=0.100
+uvicorn[standard]>=0.23
+pydantic>=2.0
+pydantic-settings>=2.0
+python-multipart>=0.0.6
+
+# --- Validation & analysis ---
+matplotlib>=3.7
+
+# --- RL environment (optional but recommended) ---
+gymnasium>=0.29
+
+# --- Deep RL (optional, for DQN/PPO experiments) ---
+# torch>=2.0  # install separately: pip install torch --index-url https://download.pytorch.org/whl/cpu

@@ -1,0 +1,130 @@
+# ===========================================================================
+# nodes.yaml — 节点定义配置（阶段 9.1 地基 / 9.2 地面站扩容）
+#
+# 用法：python demo_sim_core.py --config data/nodes.yaml [...]
+#
+# 省略 --config 时，仿真核心使用内置常量（15 站基准），行为与 9.1 之前
+# 字节级相同。每个顶层段（ground_stations / ship_routes / uav）相互独立：
+# 某段缺省时该段回退到内置默认，故可只覆盖需要的部分。
+#
+# 阶段 9.2：地面站由 15 扩容到 60，尽量覆盖全球——中国航天测控 / 沿海、
+# 南海岛礁、极地与各大洲盲区。坐标为公开地点的近似值（GSL 可见度几何
+# 对 0.1° 量级误差不敏感）。
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+# 地面站：name -> {lat, lon, label}（label 为前端显示名，缺省取 name）
+# ---------------------------------------------------------------------------
+ground_stations:
+  # —— 既有 15 站（与内置基准一致）——
+  Beijing:      {lat:  39.9042, lon:  116.4074, label: 北京}
+  Shanghai:     {lat:  31.2304, lon:  121.4737, label: 上海}
+  Tokyo:        {lat:  35.6762, lon:  139.6503, label: 东京}
+  Singapore:    {lat:   1.3521, lon:  103.8198, label: 新加坡}
+  London:       {lat:  51.5074, lon:   -0.1278, label: 伦敦}
+  Paris:        {lat:  48.8566, lon:    2.3522, label: 巴黎}
+  New York:     {lat:  40.7128, lon:  -74.0060, label: 纽约}
+  Los Angeles:  {lat:  34.0522, lon: -118.2437, label: 洛杉矶}
+  Sydney:       {lat: -33.8688, lon:  151.2093, label: 悉尼}
+  Moscow:       {lat:  55.7558, lon:   37.6173, label: 莫斯科}
+  Delhi:        {lat:  28.6139, lon:   77.2090, label: 德里}
+  Dubai:        {lat:  25.2048, lon:   55.2708, label: 迪拜}
+  Sao Paulo:    {lat: -23.5505, lon:  -46.6333, label: 圣保罗}
+  Cairo:        {lat:  30.0444, lon:   31.2357, label: 开罗}
+  Cape Town:    {lat: -33.9249, lon:   18.4241, label: 开普敦}
+  # —— 中国航天测控 / 沿海（10）——
+  Kashgar:      {lat:  38.43, lon:   75.00, label: 喀什}
+  Jiamusi:      {lat:  46.80, lon:  130.35, label: 佳木斯}
+  Sanya:        {lat:  18.25, lon:  109.50, label: 三亚}
+  Haikou:       {lat:  20.05, lon:  110.35, label: 海口}
+  Guangzhou:    {lat:  23.13, lon:  113.26, label: 广州}
+  Qingdao:      {lat:  36.07, lon:  120.38, label: 青岛}
+  Dalian:       {lat:  38.91, lon:  121.60, label: 大连}
+  Xiamen:       {lat:  24.48, lon:  118.09, label: 厦门}
+  Hong Kong:    {lat:  22.32, lon:  114.17, label: 香港}
+  Taipei:       {lat:  25.03, lon:  121.57, label: 台北}
+  # —— 南海岛礁（2）——
+  Woody Island: {lat:  16.83, lon:  112.33, label: 永兴岛}
+  Fiery Cross:  {lat:   9.55, lon:  112.89, label: 永暑礁}
+  # —— 极地（6）——
+  McMurdo:      {lat: -77.85, lon:  166.67, label: 麦克默多}
+  South Pole:   {lat: -90.00, lon:    0.00, label: 南极点}
+  Troll:        {lat: -72.01, lon:    2.54, label: 特罗尔}
+  Ny-Alesund:   {lat:  78.92, lon:   11.93, label: 新奥尔松}
+  Svalbard:     {lat:  78.22, lon:   15.63, label: 斯瓦尔巴}
+  Thule:        {lat:  76.53, lon:  -68.70, label: 图勒}
+  # —— 全球覆盖（27）——
+  Anchorage:    {lat:  61.22, lon: -149.90, label: 安克雷奇}
+  Honolulu:     {lat:  21.31, lon: -157.86, label: 檀香山}
+  Toronto:      {lat:  43.65, lon:  -79.38, label: 多伦多}
+  Mexico City:  {lat:  19.43, lon:  -99.13, label: 墨西哥城}
+  Santiago:     {lat: -33.45, lon:  -70.67, label: 圣地亚哥}
+  Lima:         {lat: -12.05, lon:  -77.04, label: 利马}
+  Buenos Aires: {lat: -34.60, lon:  -58.38, label: 布宜诺斯艾利斯}
+  Stockholm:    {lat:  59.33, lon:   18.07, label: 斯德哥尔摩}
+  Berlin:       {lat:  52.52, lon:   13.40, label: 柏林}
+  Madrid:       {lat:  40.42, lon:   -3.70, label: 马德里}
+  Lisbon:       {lat:  38.72, lon:   -9.14, label: 里斯本}
+  Istanbul:     {lat:  41.01, lon:   28.98, label: 伊斯坦布尔}
+  Reykjavik:    {lat:  64.15, lon:  -21.94, label: 雷克雅未克}
+  Nairobi:      {lat:  -1.29, lon:   36.82, label: 内罗毕}
+  Lagos:        {lat:   6.52, lon:    3.38, label: 拉各斯}
+  Johannesburg: {lat: -26.20, lon:   28.05, label: 约翰内斯堡}
+  Khartoum:     {lat:  15.50, lon:   32.56, label: 喀土穆}
+  Riyadh:       {lat:  24.71, lon:   46.68, label: 利雅得}
+  Mumbai:       {lat:  19.08, lon:   72.88, label: 孟买}
+  Jakarta:      {lat:  -6.21, lon:  106.85, label: 雅加达}
+  Manila:       {lat:  14.60, lon:  120.98, label: 马尼拉}
+  Bangkok:      {lat:  13.76, lon:  100.50, label: 曼谷}
+  Seoul:        {lat:  37.57, lon:  126.98, label: 首尔}
+  Vladivostok:  {lat:  43.12, lon:  131.89, label: 海参崴}
+  Perth:        {lat: -31.95, lon:  115.86, label: 珀斯}
+  Darwin:       {lat: -12.46, lon:  130.84, label: 达尔文}
+  Auckland:     {lat: -36.85, lon:  174.76, label: 奥克兰}
+
+# ---------------------------------------------------------------------------
+# 船舶航线：每条 {name, speed_knots, waypoints[[lat,lon],...]}（>=2 航点）
+# ---------------------------------------------------------------------------
+ship_routes:
+  - name: Shanghai-Singapore
+    speed_knots: 18
+    waypoints: [[31.23, 121.47], [22.30, 114.17], [10.00, 110.00], [1.35, 103.82]]
+  - name: Shenzhen-Colombo
+    speed_knots: 20
+    waypoints: [[22.54, 114.06], [15.00, 112.00], [6.93, 79.85]]
+  - name: Tokyo-Sydney
+    speed_knots: 22
+    waypoints: [[35.68, 139.65], [25.00, 140.00], [10.00, 145.00], [-10.00, 150.00], [-33.87, 151.21]]
+  - name: Singapore-Rotterdam
+    speed_knots: 21
+    waypoints: [[1.35, 103.82], [6.00, 80.00], [12.50, 45.00], [30.00, 32.50], [37.00, 15.00], [51.90, 4.50]]
+  - name: Shanghai-Busan
+    speed_knots: 16
+    waypoints: [[31.23, 121.47], [33.00, 124.00], [35.10, 129.04]]
+
+# ---------------------------------------------------------------------------
+# UAV 编队参数（全部可选，缺省取内置值）
+# rings 按序号比例分配给各机；默认两环即前半 alpha / 后半 bravo。
+# ---------------------------------------------------------------------------
+uav:
+  center_lat: 18.0
+  center_lon: 116.0
+  period_base_s: 90.0
+  period_step_s: 10.0
+  speed_base_kmh: 250.0
+  speed_step_kmh: 20.0
+  rings:
+    - {group: alpha, pattern: circle,  radius_km: 40.0, base_alt_m: 8000.0}
+    - {group: bravo, pattern: figure8, radius_km: 70.0, base_alt_m: 12000.0}
+
+# ---------------------------------------------------------------------------
+# 阶段 9.4：实时 AIS（可选）。启用方式：--ais-live <API_KEY>，API key 从命令行
+# 传入（不写入仓库）。ships 为固定监听船集（按 mmsi 过滤），bbox 为订阅海域
+# [lon1, lat1, lon2, lat2]，缺省 100,0,130,30（南海）。实时仅 1x 墙钟；加速仿真
+# 请用回放 --ais-replay data/ais_replay_sample.json。
+# ---------------------------------------------------------------------------
+# ais_live:
+#   bbox: [110.0, 18.0, 118.0, 24.0]   # 珠江口 / 南海北部
+#   ships:
+#     - {mmsi: 412345678, name: COSCO HARMONY, lat: 22.30, lon: 114.20, sog_kn: 12.0, cog_deg: 45.0}
+#     - {mmsi: 477553000, name: EVER GIVEN,    lat: 21.80, lon: 113.60, sog_kn: 15.0, cog_deg: 90.0}

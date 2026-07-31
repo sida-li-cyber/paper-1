@@ -1,0 +1,36 @@
+{
+  "dataset": "Starlink-on-the-Road (TMA 2024)",
+  "location": "Osnabr\u00fcck DE (52.28N, 8.05E)",
+  "period": "2024-01-11 to 2024-03-07",
+  "geometry": "real",
+  "rain_mmh": 0.0,
+  "elev_mask_deg": 25.0,
+  "capacity_model": "physical",
+  "util_fraction": 0.2,
+  "constellation": "real SGP4 TLE (starlink_2024-01_2024-03.tle)",
+  "latency": {
+    "n": 1190,
+    "measured_median_ms": 57.624,
+    "sim_median_ms": 53.703737791665,
+    "diff_median_ms": 3.89770373943508,
+    "diff_p90_ms": 15.200792313267534,
+    "ratio_median": 1.0725209981153039,
+    "ratio_p90": 1.2828096072013304
+  },
+  "throughput": {
+    "n": 15237,
+    "measured_median_mbps": 290.95,
+    "sim_median_mbps": 300.0,
+    "rel_error_median": 0.031105000859254207,
+    "rel_error_p10": -0.22205626089121236,
+    "rel_error_p90": 1.1060168902554597,
+    "rel_error_iqr": 0.4880674829919002,
+    "abs_rel_error_median": 0.18180330551464577,
+    "abs_rel_error_p10": 0.035132393433120156,
+    "abs_rel_error_p90": 1.1060168902554597,
+    "abs_rel_error_mean": 0.6531727608500058,
+    "within_10pct_frac": 0.29940276957406314,
+    "within_20pct_frac": 0.5326507842751198,
+    "within_50pct_frac": 0.797860471221369
+  }
+}

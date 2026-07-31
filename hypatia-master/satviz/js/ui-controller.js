@@ -1,0 +1,903 @@
+/**
+ * UI Controller Module v3 — Minimal floating-panel UI
+ * Full-screen globe + collapsible layers/stats panels + link/node detail
+ * panel + bottom playback bar. v1 legacy controls (constellation/scenario/
+ * per-node filter lists/offline CZML) removed.
+ */
+
+class UIController {
+    constructor(cesiumManager, websocketManager, app) {
+        this.cesium = cesiumManager;
+        this.ws = websocketManager;
+        this.app = app;
+        this.isPlaying = false;
+
+        // Timeline: guard against state_update overwriting a user drag
+        this.isUserSeeking = false;
+        this._lastTimeInt = -1;          // only touch DOM when whole second changes
+        this._lastMetricsUpdate = 0;     // throttle metrics summary repaints
+
+        // Detail panel state
+        this._detailKind = null;         // 'link' | 'node' | null
+        this._detailId = null;           // linkId or nodeId currently shown
+
+        // File transfer (Milestone A, C期)
+        this._pendingFile = null;        // File object chosen for upload
+        this._selectedFileId = null;     // transfer whose path is highlighted
+        this._fileTransfers = {};        // latest file_transfers snapshot
+        this._filePathCache = null;      // last highlighted path signature
+        const wsHost = (this.ws && this.ws.host) ? this.ws.host : '127.0.0.1';
+        this.apiBase = `http://${wsHost}:8000`;
+
+        // Display metadata for badges
+        this.linkTypeMeta = {
+            isl: { label: 'ISL 星间链路', color: '#4FC3F7' },
+            gsl: { label: 'GSL 地面-卫星', color: '#FF8A65' },
+            sul: { label: 'SUL 卫星-无人机', color: '#81C784' },
+            ssl: { label: 'SSL 卫星-船舶', color: '#FFB74D' },
+        };
+        this.nodeTypeMeta = {
+            satellite:      { label: '卫星',   color: '#1E90FF' },
+            uav:            { label: '无人机', color: '#32CD32' },
+            ship:           { label: '船舶',   color: '#FFA500' },
+            ground_station: { label: '地面站', color: '#FF4500' },
+        };
+    }
+
+    // ==================================================================
+    // Initialization
+    // ==================================================================
+
+    initializeUI() {
+        // Playback
+        document.getElementById('playPauseBtn').addEventListener('click', () => this.togglePlayPause());
+        document.getElementById('stopBtn').addEventListener('click', () => this.stopPlayback());
+
+        // Speed
+        document.getElementById('speedSelect').addEventListener('change', (e) => {
+            this.setSpeed(parseFloat(e.target.value));
+        });
+
+        // Timeline
+        const timelineSlider = document.getElementById('timelineSlider');
+        timelineSlider.addEventListener('input', (e) => this.onTimelineSeek(parseFloat(e.target.value)));
+        timelineSlider.addEventListener('pointerdown', () => { this.isUserSeeking = true; });
+        window.addEventListener('pointerup', () => {
+            if (this.isUserSeeking) {
+                this.isUserSeeking = false;
+                this.jumpToTime(parseFloat(timelineSlider.value));
+            }
+        });
+
+        // Node type visibility
+        const nodeToggles = {
+            toggleSatellite: 'satellite',
+            toggleUav: 'uav',
+            toggleShip: 'ship',
+            toggleGroundStation: 'ground_station',
+        };
+        for (const [elId, nodeType] of Object.entries(nodeToggles)) {
+            document.getElementById(elId).addEventListener('change', (e) => {
+                this.cesium.setNodeTypeVisibility(nodeType, e.target.checked);
+            });
+        }
+
+        // Link type visibility
+        const linkToggles = {
+            toggleISL: 'isl', toggleGSL: 'gsl', toggleSUL: 'sul', toggleSSL: 'ssl',
+        };
+        for (const [elId, linkType] of Object.entries(linkToggles)) {
+            document.getElementById(elId).addEventListener('change', (e) => {
+                this.cesium.setLinkTypeVisibility(linkType, e.target.checked);
+            });
+        }
+
+        // Link coloring mode (metrics-driven gradient)
+        const modeSelect = document.getElementById('metricsModeSelect');
+        if (modeSelect) {
+            modeSelect.addEventListener('change', (e) => {
+                this.cesium.setMetricsMode(e.target.value);
+            });
+        }
+
+        // Packet-flow animation toggle
+        const packetFlowToggle = document.getElementById('packetFlowToggle');
+        if (packetFlowToggle) {
+            packetFlowToggle.addEventListener('change', (e) => {
+                this.cesium.setPacketFlow(e.target.checked);
+            });
+        }
+
+        // Time-series charts (throughput / latency / loss vs sim time)
+        if (typeof TimeSeriesChart !== 'undefined') {
+            this.charts = {
+                throughput: new TimeSeriesChart('chartThroughput',
+                    { color: '#38bdf8', unit: 'Mbps', decimals: 1 }),
+                latency: new TimeSeriesChart('chartLatency',
+                    { color: '#fbbf24', unit: 'ms', decimals: 0 }),
+                loss: new TimeSeriesChart('chartLoss',
+                    { color: '#f87171', unit: 'pkt/s', decimals: 0 }),
+            };
+        } else {
+            this.charts = null;
+        }
+        this._lastChartT = null;
+        this._lastChartDrops = null;
+        this._lastChartPush = 0;
+
+        // Panel collapse / reopen
+        this._bindCollapse('layersPanel', 'layersCollapse', 'layersReopen');
+        this._bindCollapse('statsPanel', 'statsCollapse', 'statsReopen');
+        this._bindCollapse('chartPanel', 'chartCollapse', 'chartReopen');
+        this._bindCollapse('filePanel', 'fileCollapse', 'fileReopen');
+
+        // File transfer panel (Milestone A, C期)
+        this.initFilePanel();
+
+        // Detail panel close
+        document.getElementById('detailClose').addEventListener('click', () => {
+            this.hideDetail();
+            this.cesium.clearSelection();
+        });
+
+        // Dismiss hint toast after a while
+        setTimeout(() => {
+            const toast = document.getElementById('hintToast');
+            if (toast) toast.classList.add('hide');
+        }, 8000);
+
+        console.log('[UIController] UI initialized (v3 minimal)');
+    }
+
+    _bindCollapse(panelId, btnId, reopenId) {
+        const panel = document.getElementById(panelId);
+        const reopen = document.getElementById(reopenId);
+        document.getElementById(btnId).addEventListener('click', () => {
+            panel.classList.add('collapsed');
+            panel.style.display = 'none';
+            reopen.style.display = 'block';
+        });
+        reopen.addEventListener('click', () => {
+            panel.classList.remove('collapsed');
+            panel.style.display = 'block';
+            reopen.style.display = 'none';
+        });
+    }
+
+    // ==================================================================
+    // Playback
+    // ==================================================================
+
+    togglePlayPause() {
+        const btn = document.getElementById('playPauseBtn');
+        if (this.isPlaying) {
+            this.ws.sendPauseCommand();
+            btn.textContent = '▶';
+            this.isPlaying = false;
+        } else {
+            this.ws.sendPlayCommand();
+            btn.textContent = '⏸';
+            this.isPlaying = true;
+        }
+    }
+
+    stopPlayback() {
+        this.ws.sendStopCommand();
+        const btn = document.getElementById('playPauseBtn');
+        btn.textContent = '▶';
+        this.isPlaying = false;
+    }
+
+    setSpeed(speed) {
+        this.ws.sendSpeedCommand(speed);
+        this.cesium.setAnimationSpeed(speed);
+    }
+
+    setTimelineRange(min, max) {
+        const slider = document.getElementById('timelineSlider');
+        slider.min = min;
+        slider.max = max;
+        slider.value = min;
+    }
+
+    /**
+     * Phase 9.5: sim / twin mode badge in the top bar.
+     * 'twin' = wall-clock digital twin (实时孪生); anything else = 仿真.
+     */
+    setModeBadge(mode) {
+        const badge = document.getElementById('modeBadge');
+        if (!badge) return;
+        const twin = mode === 'twin';
+        badge.textContent = twin ? '实时孪生' : '仿真';
+        badge.classList.toggle('twin', twin);
+        badge.classList.toggle('sim', !twin);
+    }
+
+    /**
+     * Update time display. Only touches DOM when whole second changes.
+     */
+    updateTimeDisplay(timestamp) {
+        const t = Math.floor(timestamp);
+        if (t === this._lastTimeInt) return;
+        this._lastTimeInt = t;
+        document.getElementById('simTime').textContent = t + 's';
+        if (!this.isUserSeeking) {
+            document.getElementById('timelineSlider').value = t;
+        }
+    }
+
+    onTimelineSeek(value) {
+        document.getElementById('simTime').textContent = Math.floor(value) + 's';
+    }
+
+    jumpToTime(timestamp) {
+        if (isNaN(timestamp)) return;
+        this.ws.sendTimelineCommand(timestamp);
+        document.getElementById('timelineSlider').value = timestamp;
+        document.getElementById('simTime').textContent = Math.floor(timestamp) + 's';
+    }
+
+    // ==================================================================
+    // Detail panel (link / node)
+    // ==================================================================
+
+    /** Format a bits-per-second value as a readable string (Gbps/Mbps/Kbps). */
+    fmtBps(bps) {
+        const v = Number(bps) || 0;
+        if (v >= 1e9) return (v / 1e9).toFixed(2) + ' Gbps';
+        if (v >= 1e6) return (v / 1e6).toFixed(1) + ' Mbps';
+        if (v >= 1e3) return (v / 1e3).toFixed(1) + ' Kbps';
+        return v.toFixed(0) + ' bps';
+    }
+
+    /**
+     * Show link detail panel.
+     * data: {linkId, linkType, source, target, bandwidth_utilization,
+     *        latency_ms, loss_rate, is_active}
+     */
+    showLinkDetail(data) {
+        this._detailKind = 'link';
+        this._detailId = data.linkId;
+
+        const meta = this.linkTypeMeta[data.linkType] || { label: data.linkType, color: '#888' };
+        document.getElementById('detailTitle').textContent = '链路详情';
+
+        const body = document.getElementById('detailBody');
+        body.innerHTML =
+            `<span class="detail-type-badge" style="background:${meta.color}22;color:${meta.color};border:1px solid ${meta.color}55">${meta.label}</span>` +
+            `<div class="detail-endpoints">` +
+                `<span id="dSource">${data.source}</span>` +
+                `<span class="arrow">⟷</span>` +
+                `<span id="dTarget">${data.target}</span>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>带宽利用率</span><span class="mv" id="dUtil">--</span></div>` +
+                `<div class="progress-track"><div class="progress-fill" id="dUtilBar"></div></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>时延</span><span class="mv" id="dLatency">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>丢包率</span><span class="mv" id="dLoss">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>吞吐 / 容量</span><span class="mv" id="dTx">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>队列深度</span><span class="mv" id="dQueue">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>传播时延</span><span class="mv" id="dProp">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block" id="dMarginBlock">` +
+                `<div class="metric-label"><span>链路余量</span><span class="mv" id="dMargin">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block" id="dDopBlock">` +
+                `<div class="metric-label"><span>多普勒频移</span><span class="mv" id="dDop">--</span></div>` +
+            `</div>` +
+            `<div class="detail-status"><span class="dot" id="dStatusDot"></span><span id="dStatus">--</span></div>`;
+
+        document.getElementById('detailPanel').style.display = 'block';
+        this.updateLinkDetail(data);
+    }
+
+    /**
+     * Live-update the open link detail panel with fresh metrics.
+     */
+    updateLinkDetail(data) {
+        if (this._detailKind !== 'link' || this._detailId !== data.linkId) return;
+
+        const util = Number(data.bandwidth_utilization) || 0;
+        const utilPct = Math.round(util * 100);
+        const utilEl = document.getElementById('dUtil');
+        if (utilEl) utilEl.textContent = utilPct + '%';
+        const bar = document.getElementById('dUtilBar');
+        if (bar) bar.style.width = utilPct + '%';
+
+        const lat = document.getElementById('dLatency');
+        if (lat) lat.textContent = (Number(data.latency_ms) || 0).toFixed(1) + ' ms';
+
+        const loss = document.getElementById('dLoss');
+        if (loss) loss.textContent = ((Number(data.loss_rate) || 0) * 100).toFixed(3) + ' %';
+
+        // Protocol v3 packet-level telemetry
+        const tx = document.getElementById('dTx');
+        if (tx) tx.textContent = this.fmtBps(data.tx_bps) + ' / ' + this.fmtBps(data.capacity_bps);
+
+        const q = document.getElementById('dQueue');
+        if (q) q.textContent = (Number(data.queue_depth) || 0) + ' / ' +
+                               (Number(data.queue_capacity) || 0) + ' 包';
+
+        const prop = document.getElementById('dProp');
+        if (prop) prop.textContent = (Number(data.propagation_ms) || 0).toFixed(2) + ' ms';
+
+        // Phase 8 RF link budget (only meaningful on RF links, not optical ISL)
+        const isRf = ['gsl', 'sul', 'ssl'].indexOf(data.linkType) >= 0;
+        const marginBlock = document.getElementById('dMarginBlock');
+        const dopBlock = document.getElementById('dDopBlock');
+        if (marginBlock) marginBlock.style.display = isRf ? '' : 'none';
+        if (dopBlock) dopBlock.style.display = isRf ? '' : 'none';
+        if (isRf) {
+            const margin = Number(data.margin_db) || 0;
+            const mEl = document.getElementById('dMargin');
+            if (mEl) {
+                mEl.textContent = margin.toFixed(1) + ' dB';
+                mEl.style.color = margin >= 0 ? 'var(--good)' : 'var(--bad)';
+            }
+            const dop = document.getElementById('dDop');
+            if (dop) dop.textContent = (Number(data.doppler_khz) || 0).toFixed(1) + ' kHz';
+        }
+
+        const active = data.is_active !== false;
+        const dot = document.getElementById('dStatusDot');
+        const st = document.getElementById('dStatus');
+        if (dot) dot.classList.toggle('on', active);
+        if (st) {
+            st.textContent = active ? '链路活跃' : '链路中断';
+            st.style.color = active ? 'var(--good)' : 'var(--bad)';
+        }
+    }
+
+    /**
+     * Show node detail panel.
+     * data: {nodeId, nodeType, label, lat, lon, alt, ...}
+     */
+    showNodeDetail(data) {
+        this._detailKind = 'node';
+        this._detailId = data.nodeId;
+
+        const meta = this.nodeTypeMeta[data.nodeType] || { label: data.nodeType, color: '#888' };
+        document.getElementById('detailTitle').textContent = '节点详情';
+
+        const body = document.getElementById('detailBody');
+        body.innerHTML =
+            `<span class="detail-type-badge" style="background:${meta.color}22;color:${meta.color};border:1px solid ${meta.color}55">${meta.label}</span>` +
+            `<div class="detail-endpoints"><span>${data.label || data.nodeId}</span></div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>经度</span><span class="mv" id="dLon">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>纬度</span><span class="mv" id="dLat">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>高度</span><span class="mv" id="dAlt">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>发送 / 接收包数</span><span class="mv" id="dPktsSr">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>转发包数</span><span class="mv" id="dPktsFwd">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>丢包数</span><span class="mv" id="dPktsDrop">--</span></div>` +
+            `</div>` +
+            `<div class="metric-block">` +
+                `<div class="metric-label"><span>端到端时延 / 抖动</span><span class="mv" id="dE2e">--</span></div>` +
+            `</div>`;
+
+        document.getElementById('detailPanel').style.display = 'block';
+        this.updateNodeDetail(data);
+    }
+
+    updateNodeDetail(data) {
+        if (this._detailKind !== 'node' || this._detailId !== data.nodeId) return;
+        const lon = document.getElementById('dLon');
+        const lat = document.getElementById('dLat');
+        const alt = document.getElementById('dAlt');
+        if (lon && data.lon != null) lon.textContent = Number(data.lon).toFixed(2) + '°';
+        if (lat && data.lat != null) lat.textContent = Number(data.lat).toFixed(2) + '°';
+        if (alt && data.alt != null) alt.textContent = Math.round(Number(data.alt)).toLocaleString() + ' km';
+
+        // Protocol v3 per-node packet telemetry (— when absent, e.g. v2 core)
+        const sr = document.getElementById('dPktsSr');
+        if (sr) sr.textContent = (data.pkts_sent != null && data.pkts_recv != null)
+            ? Number(data.pkts_sent).toLocaleString() + ' / ' + Number(data.pkts_recv).toLocaleString()
+            : '—';
+
+        const fwd = document.getElementById('dPktsFwd');
+        if (fwd) fwd.textContent = data.pkts_fwd != null
+            ? Number(data.pkts_fwd).toLocaleString() : '—';
+
+        const drop = document.getElementById('dPktsDrop');
+        if (drop) drop.textContent = data.pkts_dropped != null
+            ? Number(data.pkts_dropped).toLocaleString() : '—';
+
+        const e2e = document.getElementById('dE2e');
+        if (e2e) e2e.textContent = (data.e2e_latency_ms != null && data.e2e_latency_ms > 0)
+            ? Number(data.e2e_latency_ms).toFixed(1) + ' / ' + Number(data.jitter_ms || 0).toFixed(2) + ' ms'
+            : '—';
+    }
+
+    hideDetail() {
+        this._detailKind = null;
+        this._detailId = null;
+        document.getElementById('detailPanel').style.display = 'none';
+    }
+
+    /** Is the detail panel currently showing this link? */
+    isLinkDetailOpen(linkId) {
+        return this._detailKind === 'link' && this._detailId === linkId;
+    }
+
+    isNodeDetailOpen(nodeId) {
+        return this._detailKind === 'node' && this._detailId === nodeId;
+    }
+
+    get detailKind() { return this._detailKind; }
+    get detailId() { return this._detailId; }
+
+    // ==================================================================
+    // Status / statistics
+    // ==================================================================
+
+    updateConnectionStatus(isConnected) {
+        const dot = document.getElementById('connectionIndicator');
+        const text = document.getElementById('connectionStatus');
+        dot.classList.toggle('on', isConnected);
+        text.textContent = isConnected ? '已连接' : '未连接';
+        text.style.color = isConnected ? 'var(--good)' : 'var(--bad)';
+    }
+
+    updateStatistics(stats) {
+        document.getElementById('satCount').textContent = stats.satellites || 0;
+        document.getElementById('uavCount').textContent = stats.uavs || 0;
+        document.getElementById('shipCount').textContent = stats.ships || 0;
+        document.getElementById('staCount').textContent = stats.ground_stations || 0;
+        document.getElementById('linkCount').textContent = stats.links || 0;
+        document.getElementById('fpsCounter').textContent = (stats.fps || 0) + ' FPS';
+    }
+
+    /**
+     * Update metrics summary (throttled to ~2Hz).
+     */
+    updateMetricsSummary(summary) {
+        const now = Date.now();
+        if (now - this._lastMetricsUpdate < 500) return;
+        this._lastMetricsUpdate = now;
+
+        const el = document.getElementById('metricsSummary');
+        if (el) {
+            const delivered = Number(summary.pkts_delivered || 0).toLocaleString();
+            const dropped = Number(summary.pkts_dropped || 0).toLocaleString();
+            const inFlight = Number(summary.pkts_in_flight || 0).toLocaleString();
+            const handover = Number(summary.pkts_handover_dropped || 0).toLocaleString();
+            const e2e = Number(summary.avg_e2e_latency_ms || 0).toFixed(1);
+            const thr = this.fmtBps(summary.aggregate_throughput_bps || 0);
+            const qos = summary.qos || {};
+            const qHigh = qos['0'] || {};
+            const qLow = qos['1'] || {};
+            const lossPct = (q) => q.generated
+                ? (100 * (q.dropped || 0) / q.generated).toFixed(2) : '0.00';
+            el.innerHTML =
+                `活跃链路 <b style="color:var(--text)">${summary.active_links}</b> · ` +
+                `节点 <b style="color:var(--text)">${summary.total_nodes}</b><br>` +
+                `平均利用率 <b style="color:var(--text)">${(summary.avg_utilization * 100).toFixed(1)}%</b> · ` +
+                `最大时延 <b style="color:var(--text)">${summary.max_latency_ms}ms</b><br>` +
+                `送达 <b style="color:var(--text)">${delivered}</b> · ` +
+                `丢包 <b style="color:var(--text)">${dropped}</b> · ` +
+                `在途 <b style="color:var(--text)">${inFlight}</b><br>` +
+                `端到端 <b style="color:var(--text)">${e2e}ms</b> · ` +
+                `吞吐 <b style="color:var(--text)">${thr}</b><br>` +
+                `切换丢包 <b style="color:var(--text)">${handover}</b> · ` +
+                `QoS丢包 高优先<b style="color:var(--text)">${lossPct(qHigh)}%</b>` +
+                `/尽力<b style="color:var(--text)">${lossPct(qLow)}%</b>`;
+        }
+    }
+
+    /**
+     * Feed the time-series charts (throttled to ~2Hz). Loss is plotted as an
+     * instantaneous rate (pkt/s) derived from the cumulative drop counter.
+     */
+    pushCharts(timestamp, summary) {
+        if (!this.charts || timestamp == null) return;
+        const now = Date.now();
+        if (now - this._lastChartPush < 500) return;
+        this._lastChartPush = now;
+
+        const thrMbps = (Number(summary.aggregate_throughput_bps) || 0) / 1e6;
+        const lat = Number(summary.avg_e2e_latency_ms) || 0;
+
+        let lossRate = 0;
+        const drops = Number(summary.pkts_dropped) || 0;
+        if (this._lastChartT != null && timestamp > this._lastChartT) {
+            const dt = timestamp - this._lastChartT;
+            const dd = drops - (this._lastChartDrops || 0);
+            if (dd >= 0) lossRate = dd / dt;
+        }
+        this._lastChartT = timestamp;
+        this._lastChartDrops = drops;
+
+        this.charts.throughput.push(timestamp, thrMbps);
+        this.charts.latency.push(timestamp, lat);
+        this.charts.loss.push(timestamp, lossRate);
+        this.charts.throughput.draw();
+        this.charts.latency.draw();
+        this.charts.loss.draw();
+    }
+
+    /** Clear chart buffers (called on simulation_init / restart). */
+    resetCharts() {
+        this._lastChartT = null;
+        this._lastChartDrops = null;
+        this._lastChartPush = 0;
+        if (this.charts) {
+            this.charts.throughput.clear();
+            this.charts.latency.clear();
+            this.charts.loss.clear();
+        }
+    }
+
+    // ==================================================================
+    // File transfer (Milestone A, C期)
+    // ==================================================================
+
+    initFilePanel() {
+        const input = document.getElementById('fileInput');
+        if (input) {
+            input.addEventListener('change', () => this.onFilePicked(input.files[0]));
+        }
+        const send = document.getElementById('fileSendBtn');
+        if (send) send.addEventListener('click', () => this.onFileSend());
+
+        // Milestone C: satellite locate (pick a satellite by number quickly).
+        const loc = document.getElementById('satLocate');
+        if (loc) {
+            loc.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); this.locateSatellite('fileSrc'); }
+            });
+        }
+        const toSrc = document.getElementById('satToSrc');
+        if (toSrc) toSrc.addEventListener('click', () => this.locateSatellite('fileSrc'));
+        const toDst = document.getElementById('satToDst');
+        if (toDst) toDst.addEventListener('click', () => this.locateSatellite('fileDst'));
+
+        // Event delegation for per-card buttons (cancel / download) and select.
+        const list = document.getElementById('fileList');
+        if (list) {
+            list.addEventListener('click', (e) => {
+                const btn = e.target.closest('button');
+                const card = e.target.closest('.file-card');
+                if (!card) return;
+                const fid = card.dataset.fid;
+                if (btn && btn.classList.contains('cancel')) {
+                    e.stopPropagation();
+                    this.cancelFile(fid);
+                    return;
+                }
+                if (btn && btn.classList.contains('dl')) {
+                    e.stopPropagation();
+                    this.downloadFile(fid);
+                    return;
+                }
+                if (!btn) this.selectFile(fid);
+            });
+        }
+    }
+
+    /** Fill the source / destination selects from the simulation node set.
+     *  Milestone C: every terminal type (satellite / uav / ship / ground_station)
+     *  may act as both source and destination. Nodes are grouped into <optgroup>
+     *  blocks by type; satellites are sorted by (shell, plane, index) and given a
+     *  stable global running number (shown in the label) that the 卫星定位 box can
+     *  use to jump straight to a satellite. */
+    populateFileNodes() {
+        const meta = (this.app && this.app.nodeMetadata) || {};
+        const groups = { satellite: [], uav: [], ship: [], ground_station: [] };
+        for (const [id, m] of Object.entries(meta)) {
+            if (groups[m.type]) groups[m.type].push([id, m]);
+        }
+        // Sort satellites so the global numbering is stable and follows the
+        // orbital layout (shell -> plane -> index).
+        groups.satellite.sort((a, b) => {
+            const oa = a[1].orbit || {}, ob = b[1].orbit || {};
+            return ((oa.shell || 0) - (ob.shell || 0)) ||
+                   ((oa.plane || 0) - (ob.plane || 0)) ||
+                   ((oa.index || 0) - (ob.index || 0));
+        });
+        // Ordered satellite ids for the numeric locate feature.
+        this._satList = groups.satellite.map(([id]) => id);
+
+        const typeLabels = { satellite: '卫星', uav: '无人机', ship: '船舶', ground_station: '地面站' };
+        const order = ['satellite', 'uav', 'ship', 'ground_station'];
+        const build = (sel) => {
+            if (!sel) return;
+            sel.innerHTML = '';
+            let satNum = 0;
+            for (const t of order) {
+                const og = document.createElement('optgroup');
+                og.label = typeLabels[t];
+                for (const [id, m] of groups[t]) {
+                    const o = document.createElement('option');
+                    o.value = id;
+                    if (t === 'satellite') {
+                        satNum += 1;
+                        o.textContent = '#' + String(satNum).padStart(4, '0') + ' ' + id;
+                    } else {
+                        o.textContent = m.label || id;
+                    }
+                    og.appendChild(o);
+                }
+                sel.appendChild(og);
+            }
+        };
+        build(document.getElementById('fileSrc'));
+        build(document.getElementById('fileDst'));
+        // Sensible defaults
+        const src = document.getElementById('fileSrc');
+        if (src && src.querySelector('option[value="UAV-01"]')) src.value = 'UAV-01';
+        const dst = document.getElementById('fileDst');
+        if (dst && dst.querySelector('option[value="Beijing"]')) dst.value = 'Beijing';
+    }
+
+    /** Resolve a satellite id from a numeric query. Accepts a global running
+     *  number ("123" -> the 123rd satellite in sorted order) or a plane/index
+     *  pair ("5-3" -> Sat-5-3), optionally prefixed with a shell for multi-shell
+     *  constellations ("0-5-3"). Returns the node id, or null if not found. */
+    findSatelliteByNumber(query) {
+        const meta = (this.app && this.app.nodeMetadata) || {};
+        const list = this._satList || [];
+        const q = String(query == null ? '' : query).trim()
+            .toLowerCase().replace(/^sat[-_\s]?/, '');
+        if (!q) return null;
+        const parts = q.split(/[-_\s,]+/).filter(Boolean).map(Number);
+        if (parts.length >= 2 && parts.every(Number.isInteger)) {
+            for (const id of list) {
+                const o = (meta[id] && meta[id].orbit) || {};
+                if (parts.length >= 3) {
+                    if (o.shell === parts[0] && o.plane === parts[1] && o.index === parts[2]) return id;
+                } else if (o.plane === parts[0] && o.index === parts[1]) {
+                    return id;
+                }
+            }
+            return null;
+        }
+        if (/^\d+$/.test(q)) {
+            const n = parseInt(q, 10);
+            if (n >= 1 && n <= list.length) return list[n - 1];
+        }
+        return null;
+    }
+
+    /** Read the 卫星定位 input and assign the matched satellite to the given
+     *  select ('fileSrc' or 'fileDst'). Flashes the input green on a match and
+     *  red when nothing is found. */
+    locateSatellite(targetSelId) {
+        const input = document.getElementById('satLocate');
+        const sel = document.getElementById(targetSelId);
+        if (!input || !sel) return;
+        const id = this.findSatelliteByNumber(input.value);
+        input.classList.remove('loc-ok', 'loc-bad');
+        if (id && sel.querySelector('option[value="' + id + '"]')) {
+            sel.value = id;
+            input.classList.add('loc-ok');
+        } else {
+            input.classList.add('loc-bad');
+        }
+        clearTimeout(this._locTimer);
+        this._locTimer = setTimeout(() => input.classList.remove('loc-ok', 'loc-bad'), 1200);
+    }
+
+    _updateSendBtn() {
+        const btn = document.getElementById('fileSendBtn');
+        if (btn) btn.disabled = !this._pendingFile;
+    }
+
+    onFilePicked(file) {
+        this._pendingFile = file || null;
+        const nameEl = document.getElementById('fileName');
+        const sizeEl = document.getElementById('fileSize');
+        const pick = document.getElementById('filePick');
+        if (file) {
+            nameEl.textContent = file.name;
+            sizeEl.textContent = this.fmtBytes(file.size);
+            pick.classList.add('has-file');
+        } else {
+            nameEl.textContent = '选择要传输的文件…';
+            sizeEl.textContent = '';
+            pick.classList.remove('has-file');
+        }
+        this._updateSendBtn();
+    }
+
+    async onFileSend() {
+        const file = this._pendingFile;
+        if (!file) return;
+        const btn = document.getElementById('fileSendBtn');
+        const src = document.getElementById('fileSrc').value;
+        const dst = document.getElementById('fileDst').value;
+        const prio = parseInt(document.getElementById('filePrio').value, 10);
+        const rateMbps = parseFloat(document.getElementById('fileRate').value) || 5;
+        const rateBps = rateMbps * 1e6;
+
+        btn.disabled = true;
+        const oldLabel = btn.textContent;
+        btn.textContent = '上传中…';
+        try {
+            const fd = new FormData();
+            fd.append('file', file, file.name);
+            const resp = await fetch(`${this.apiBase}/api/files/upload`,
+                { method: 'POST', body: fd });
+            if (!resp.ok) throw new Error('upload HTTP ' + resp.status);
+            const rec = await resp.json();
+
+            this.ws.sendCommand('file_send', {
+                file_id: rec.file_id, src, dst, prio, rate_bps: rateBps,
+            });
+
+            // Seed an immediate card so the user sees feedback before the
+            // first state_update arrives.
+            this._fileTransfers[rec.file_id] = {
+                name: file.name, src, dst, state: 'TRANSFERRING',
+                progress: 0, delivered_bytes: 0, total_bytes: rec.total_bytes,
+                eta_s: 0, throughput_bps: 0, path: [], in_flight: 0, retx: 0,
+            };
+            this.renderFileList();
+            this.selectFile(rec.file_id);
+
+            // Reset the picker for the next transfer.
+            document.getElementById('fileInput').value = '';
+            this.onFilePicked(null);
+        } catch (err) {
+            console.error('[UI] file upload/send failed:', err);
+            alert('上传失败：' + err.message + '\n（确认后端 realtime_backend 已启动）');
+            btn.disabled = false;
+        } finally {
+            btn.textContent = oldLabel;
+        }
+    }
+
+    /** Called by app.js on every state_update carrying file_transfers. */
+    updateFileTransfers(fileTransfers) {
+        this._fileTransfers = fileTransfers || {};
+        this.renderFileList();
+        this._applyFileHighlight();
+    }
+
+    renderFileList() {
+        const list = document.getElementById('fileList');
+        if (!list) return;
+        const entries = Object.entries(this._fileTransfers);
+        if (!entries.length) {
+            list.innerHTML = '<div class="file-empty">暂无传输任务</div>';
+            return;
+        }
+        const stateLabel = {
+            TRANSFERRING: '传输中', COMPLETE: '已完成',
+            CANCELLED: '已取消', STORED: '待发送',
+        };
+        list.innerHTML = entries.map(([fid, t]) => {
+            const pct = Math.round((t.progress || 0) * 100);
+            const sel = fid === this._selectedFileId ? ' selected' : '';
+            const path = (t.path && t.path.length) ? t.path.join(' → ') : '—';
+            let actions = '';
+            if (t.state === 'TRANSFERRING') {
+                actions = `<div class="fc-actions"><button class="cancel">取消</button></div>`;
+            } else if (t.state === 'COMPLETE') {
+                actions = `<div class="fc-actions"><button class="dl">下载</button></div>`;
+            }
+            const thr = this.fmtThroughput(t.throughput_bps);
+            const eta = t.state === 'TRANSFERRING' ? this.fmtEta(t.eta_s) : '—';
+            return `<div class="file-card${sel}" data-fid="${fid}">` +
+                `<div class="fc-top"><span class="fc-name" title="${t.name}">${t.name}</span>` +
+                `<span class="fc-badge ${t.state}">${stateLabel[t.state] || t.state}</span></div>` +
+                `<div class="fc-bar"><div style="width:${pct}%"></div></div>` +
+                `<div class="fc-meta">` +
+                `<b>${pct}%</b> · ${this.fmtBytes(t.delivered_bytes)}/${this.fmtBytes(t.total_bytes)}<br>` +
+                `${thr} · ETA ${eta} · 重传 ${t.retx || 0}` +
+                `</div>` +
+                `<div class="fc-path">${t.src} → ${t.dst} · ${path}</div>` +
+                actions +
+                `</div>`;
+        }).join('');
+    }
+
+    selectFile(fid) {
+        this._selectedFileId = (this._selectedFileId === fid) ? null : fid;
+        this._filePathCache = null;
+        this.renderFileList();
+        this._applyFileHighlight();
+    }
+
+    /** Highlight the selected transfer's path; suppress the auto route cycle. */
+    _applyFileHighlight() {
+        if (!this._selectedFileId) {
+            if (this._filePathCache !== null) {
+                this._filePathCache = null;
+                this.cesium.clearRouteHighlights();
+            }
+            return;
+        }
+        const t = this._fileTransfers[this._selectedFileId];
+        const path = (t && t.path) ? t.path : [];
+        const sig = path.join(',');
+        if (sig && sig !== this._filePathCache && path.length >= 2) {
+            this._filePathCache = sig;
+            this.cesium.highlightFilePath(path);
+        }
+    }
+
+    /** True when a transfer is selected (app.js skips the auto route cycle). */
+    isFileHighlightActive() {
+        return !!this._selectedFileId;
+    }
+
+    cancelFile(fid) {
+        this.ws.sendCommand('file_cancel', { file_id: fid });
+    }
+
+    downloadFile(fid) {
+        const t = this._fileTransfers[fid] || {};
+        const a = document.createElement('a');
+        a.href = `${this.apiBase}/api/files/${fid}/download`;
+        a.download = t.name || fid;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
+    fmtBytes(n) {
+        n = Number(n) || 0;
+        if (n >= 1e9) return (n / 1e9).toFixed(2) + ' GB';
+        if (n >= 1e6) return (n / 1e6).toFixed(2) + ' MB';
+        if (n >= 1e3) return (n / 1e3).toFixed(1) + ' KB';
+        return n + ' B';
+    }
+
+    fmtThroughput(bps) {
+        const v = Number(bps) || 0;
+        if (v >= 1e6) return (v / 1e6).toFixed(2) + ' Mbps';
+        if (v >= 1e3) return (v / 1e3).toFixed(1) + ' Kbps';
+        return v.toFixed(0) + ' bps';
+    }
+
+    fmtEta(s) {
+        s = Number(s) || 0;
+        if (s <= 0) return '—';
+        if (s < 60) return s.toFixed(0) + 's';
+        return Math.floor(s / 60) + 'm' + Math.round(s % 60) + 's';
+    }
+
+    // ==================================================================
+    // Compat stubs (kept so app.js calls don't break)
+    // ==================================================================
+
+    /** v2 simulation_init nodes — filter lists removed in v3 UI, no-op. */
+    populateNodeFilters(nodesByType) {
+        // Intentionally empty: per-node filter lists were removed for a
+        // cleaner UI. Type-level visibility is handled by the layers panel.
+    }
+
+    /** Cesium token is loaded silently from localStorage (no UI in v3). */
+    loadCesiumToken() {
+        const token = localStorage.getItem('cesiumToken');
+        if (token && typeof Cesium !== 'undefined') {
+            Cesium.Ion.defaultAccessToken = token;
+        }
+        return token;
+    }
+}
+
+// Export for use in other modules
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = UIController;
+}

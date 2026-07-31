@@ -1,0 +1,66 @@
+{
+  "_comment": "Zenodo 上传元数据。手动上传时按此逐项填入网页表单；API 上传时作为 deposit metadata（POST /api/deposit/depositions）。字段遵循 Zenodo deposit schema v1。",
+  "metadata": {
+    "upload_type": "software",
+    "publication_date": "2026-07-31",
+    "title": "LEO Constellation Real-Time Interactive Simulation & Digital-Twin Platform (dayilixiang-v4)",
+    "version": "1.0.0",
+    "description": "<p>A lightweight, real-time, <b>packet-level discrete-event simulation</b> platform for LEO satellite constellations, built on <a href=\"https://github.com/snkas/hypatia\">Hypatia</a>. It combines a Python DES engine, a FastAPI/WebSocket transparent-forwarding backend, and a CesiumJS 3D front end.</p><p><b>Key capabilities:</b> multi-shell Walker-&delta; constellations (1000+ satellites, ~34 ticks/s at 1584 sats); SGP4 real-orbit propagation (synthetic + real TLE via Celestrak/Space-Track); RF link budget (FSPL + ITU-R rain attenuation + Doppler &rarr; DVB-S2 MODCOD capacity &amp; BER); ship AIS ingestion (replay + live); a wall-clock-driven digital-twin mode; and a Gymnasium-compatible DRL routing interface (DQN/PPO).</p><p><b>Validation:</b> throughput/latency validated against 15,237 real Starlink iperf/ping measurements (physical capacity model, absolute-median error 18.2%, within-20% = 53%); orbital geometry cross-checked between Space-Track historical TLEs and synthetic Walker-&delta; (zero geometric bias); rain attenuation reconciled against DWD Osnabr&uuml;ck precipitation observations.</p><p>This record bundles the software snapshot, validation datasets, and reproduction scripts. Build the reproducible environment with the included Dockerfile and run <code>python tools/reproduce_all.py</code>.</p>",
+    "creators": [
+      {
+        "name": "Li, Sida",
+        "affiliation": "Harbin Institute of Technology, Shenzhen",
+        "orcid": "0009-0003-6345-8588"
+      },
+      {
+        "name": "Jiao, Jian",
+        "affiliation": "Harbin Institute of Technology, Shenzhen"
+      }
+    ],
+    "access_right": "open",
+    "license": "MIT",
+    "keywords": [
+      "LEO satellite constellation",
+      "digital twin",
+      "discrete-event simulation",
+      "SGP4 orbit propagation",
+      "DVB-S2 link budget",
+      "DRL routing",
+      "Starlink validation",
+      "network visualization",
+      "WebSocket",
+      "CesiumJS"
+    ],
+    "related_identifiers": [
+      {
+        "identifier": "https://github.com/sida-li-cyber/academic-leo",
+        "relation": "isSupplementTo",
+        "scheme": "url",
+        "resource_type": "software"
+      },
+      {
+        "identifier": "https://github.com/snkas/hypatia",
+        "relation": "isDerivedFrom",
+        "scheme": "url",
+        "resource_type": "software"
+      },
+      {
+        "identifier": "10.5281/zenodo.XXXXXXX",
+        "relation": "isPartOf",
+        "scheme": "doi",
+        "resource_type": "dataset",
+        "_comment": "若数据集单独发布，发布后把此处换成数据集 DOI；否则删除本条。"
+      }
+    ],
+    "references": [
+      "Kassem, S. et al. Hypatia: a framework for LEO satellite network simulation. https://github.com/snkas/hypatia",
+      "Bhattacherjee, D. et al. Network topology design at 27,000 km/hour. CoNEXT 2019."
+    ],
+    "notes": "Funding / supervision: Prof. Jian Jiao, Harbin Institute of Technology (Shenzhen). ORCID placeholders (0000-...) MUST be replaced with real IDs before publishing. Space-Track TLE data is redistributed for research reproducibility under Space-Track terms; if redistribution is not permitted, replace the TLE file with the fetch script (tools/fetch_historical_tle.py) and access instructions.",
+    "communities": [
+      {
+        "identifier": "zenodo"
+      }
+    ]
+  }
+}

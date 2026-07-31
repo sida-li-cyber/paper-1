@@ -1,0 +1,45 @@
+# Citation File Format (https://citation-file-format.github.io/)
+# GitHub 会在仓库 "Cite this repository" 按钮里读取本文件；
+# Zenodo 关联 GitHub 后也会据此生成软件引用元数据。
+cff-version: 1.2.0
+message: "If you use this software or its validation datasets, please cite it as below."
+title: "LEO Constellation Real-Time Interactive Simulation & Digital-Twin Platform (dayilixiang-v4)"
+type: software
+authors:
+  - family-names: Li
+    given-names: Sida
+    orcid: "https://orcid.org/0009-0003-6345-8588"
+    affiliation: "Harbin Institute of Technology, Shenzhen"
+  - family-names: Jiao
+    given-names: Jian
+    affiliation: "Harbin Institute of Technology, Shenzhen"
+version: 1.0.0
+date-released: "2026-07-31"
+license: MIT
+repository-code: "https://github.com/sida-li-cyber/academic-leo"
+url: "https://github.com/sida-li-cyber/academic-leo"
+keywords:
+  - LEO satellite constellation
+  - digital twin
+  - discrete-event simulation
+  - SGP4 orbit propagation
+  - DRL routing
+  - DVB-S2 link budget
+  - Starlink validation
+  - network visualization
+abstract: >-
+  A lightweight, real-time, packet-level discrete-event simulation platform for
+  LEO satellite constellations, built on Hypatia. Features multi-shell Walker-delta
+  constellations (1000+ satellites), SGP4 real-orbit propagation, RF link budget
+  (FSPL + ITU-R rain attenuation + Doppler -> DVB-S2 capacity), ship AIS ingestion,
+  a wall-clock-driven digital-twin mode, 3D CesiumJS visualization, and a Gymnasium
+  DRL routing interface (DQN/PPO). Validated against 15,237 real Starlink iperf/ping
+  measurements, Space-Track historical TLEs, and DWD precipitation observations.
+references:
+  - type: software
+    title: "Hypatia: A LEO satellite network simulation framework"
+    authors:
+      - family-names: Kassem
+        given-names: Samir
+    url: "https://github.com/snkas/hypatia"
+    note: "Upstream simulation framework this platform extends."

@@ -1,0 +1,19 @@
+# Experiment sweep configuration (Academic P0-3, task 2.1)
+# Usage: python tools/experiment_sweep.py tools/sweep_example.yaml
+
+# Constellation scales (number of satellites in the ISL ring).
+scales: [8, 16, 32]
+
+# Traffic loads (Poisson arrival rate per source, packets/sec).
+rates_pps: [100, 200, 500, 1000, 2000]
+
+# Routing algorithms to compare.
+algorithms: [dijkstra, load_aware]
+
+# Random seeds for reproducibility (each combo runs len(seeds) times).
+seeds: [0, 1, 2]
+
+# Simulation parameters.
+dt: 0.2              # simulation time per step (seconds)
+episode_steps: 150   # steps per episode (episode = dt * steps = 30 s sim time)
+beta: 0.2            # load-aware congestion weight (0 = pure Dijkstra)

@@ -1,0 +1,39 @@
+{
+  "stage": "P0.5-3 rain validation",
+  "dwd_station": "03987 Osnabrueck",
+  "geometry": "synthetic",
+  "iperf_clear_n": 14771,
+  "iperf_rain_n": 498,
+  "clear_throughput": {
+    "n": 14739,
+    "measured_median_mbps": 291.339,
+    "sim_median_mbps": 300.0,
+    "rel_error_median": 0.02972825471358109,
+    "rel_error_p10": -0.22322253897480912,
+    "rel_error_p90": 1.0716801325875285,
+    "rel_error_iqr": 0.4845291611247047,
+    "abs_rel_error_median": 0.18136570031435556,
+    "abs_rel_error_p10": 0.03470244702929686,
+    "abs_rel_error_p90": 1.0716801325875285,
+    "abs_rel_error_mean": 0.6329025204584674,
+    "within_10pct_frac": 0.30185222878078566,
+    "within_20pct_frac": 0.5332790555668634,
+    "within_50pct_frac": 0.8003256665988194
+  },
+  "rain_throughput": {
+    "n": 498,
+    "measured_median_mbps": 276.153,
+    "sim_median_mbps": 300.0,
+    "rel_error_median": 0.08696439829274129,
+    "rel_error_p10": -0.16533816324316208,
+    "rel_error_p90": 2.56451172130271,
+    "rel_error_iqr": 0.7960637831881672,
+    "abs_rel_error_median": 0.18921548490319234,
+    "abs_rel_error_p10": 0.050317352284778114,
+    "abs_rel_error_p90": 2.56451172130271,
+    "abs_rel_error_mean": 1.2521518483121608,
+    "within_10pct_frac": 0.22690763052208834,
+    "within_20pct_frac": 0.5140562248995983,
+    "within_50pct_frac": 0.7269076305220884
+  }
+}
