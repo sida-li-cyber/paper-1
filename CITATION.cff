@@ -10,14 +10,11 @@ authors:
     given-names: Sida
     orcid: "https://orcid.org/0009-0003-6345-8588"
     affiliation: "Harbin Institute of Technology, Shenzhen"
-  - family-names: Jiao
-    given-names: Jian
-    affiliation: "Harbin Institute of Technology, Shenzhen"
 version: 1.0.0
 date-released: "2026-07-31"
 license: MIT
-repository-code: "https://github.com/sida-li-cyber/academic-leo"
-url: "https://github.com/sida-li-cyber/academic-leo"
+repository-code: "https://github.com/sida-li-cyber/paper-1"
+url: "https://github.com/sida-li-cyber/paper-1"
 keywords:
   - LEO satellite constellation
   - digital twin

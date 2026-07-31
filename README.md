@@ -124,17 +124,18 @@ See `docs/` for full reports and `docs/threats-to-validity.md` for limitations.
 
 ```bibtex
 @software{li2026leosim,
-  author    = {Li, Sida and Jiao, Jian},
+  author    = {Li, Sida},
   title     = {LEO Constellation Real-Time Interactive Simulation \& Digital-Twin Platform},
   year      = {2026},
   version   = {1.0.0},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.XXXXXXX},
+  doi       = {10.5281/zenodo.21712536},
   note      = {ORCID: 0009-0003-6345-8588 (Li)}
 }
 ```
 
-Replace the DOI placeholder after the Zenodo archive is published
+The DOI above is a **Concept DOI** that always resolves to the latest version.
+For reproducibility, cite the specific version DOI shown on the Zenodo record
 (see `docs/zenodo-upload-guide.md`).
 
 ## License

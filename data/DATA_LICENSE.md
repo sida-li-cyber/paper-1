@@ -27,6 +27,6 @@
 
 ## 推荐引用格式
 
-> Li, S., & Jiao, J. (2026). *LEO Constellation Real-Time Interactive Simulation
+> Li, S. (2026). *LEO Constellation Real-Time Interactive Simulation
 > & Digital-Twin Platform — Validation Datasets* (Version 1.0.0) [Data set].
-> Zenodo. https://doi.org/10.5281/zenodo.XXXXXXX  ← 发布后回填真实 DOI
+> Zenodo. https://doi.org/10.5281/zenodo.21712536

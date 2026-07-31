@@ -11,10 +11,6 @@
         "name": "Li, Sida",
         "affiliation": "Harbin Institute of Technology, Shenzhen",
         "orcid": "0009-0003-6345-8588"
-      },
-      {
-        "name": "Jiao, Jian",
-        "affiliation": "Harbin Institute of Technology, Shenzhen"
       }
     ],
     "access_right": "open",
@@ -33,7 +29,7 @@
     ],
     "related_identifiers": [
       {
-        "identifier": "https://github.com/sida-li-cyber/academic-leo",
+        "identifier": "https://github.com/sida-li-cyber/paper-1",
         "relation": "isSupplementTo",
         "scheme": "url",
         "resource_type": "software"
@@ -43,20 +39,13 @@
         "relation": "isDerivedFrom",
         "scheme": "url",
         "resource_type": "software"
-      },
-      {
-        "identifier": "10.5281/zenodo.XXXXXXX",
-        "relation": "isPartOf",
-        "scheme": "doi",
-        "resource_type": "dataset",
-        "_comment": "若数据集单独发布，发布后把此处换成数据集 DOI；否则删除本条。"
       }
     ],
     "references": [
       "Kassem, S. et al. Hypatia: a framework for LEO satellite network simulation. https://github.com/snkas/hypatia",
       "Bhattacherjee, D. et al. Network topology design at 27,000 km/hour. CoNEXT 2019."
     ],
-    "notes": "Funding / supervision: Prof. Jian Jiao, Harbin Institute of Technology (Shenzhen). ORCID placeholders (0000-...) MUST be replaced with real IDs before publishing. Space-Track TLE data is redistributed for research reproducibility under Space-Track terms; if redistribution is not permitted, replace the TLE file with the fetch script (tools/fetch_historical_tle.py) and access instructions.",
+    "notes": "Supervision / funding: Prof. Jian Jiao, Harbin Institute of Technology (Shenzhen) — acknowledged; to be added as a creator upon his confirmation. Space-Track historical TLE data is NOT redistributed in this record; regenerate it with tools/fetch_historical_tle.py (free Space-Track account required). DWD precipitation data is open data (c) Deutscher Wetterdienst.",
     "communities": [
       {
         "identifier": "zenodo"
